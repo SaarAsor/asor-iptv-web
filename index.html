@@ -57,6 +57,17 @@ button.on { background: var(--brand); color: #210d02; font-weight: 700; }
 #failed { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; padding: 90px 24px; text-align: center; background: #000; }
 #failed button, #failed a { display: grid; place-content: center; min-height: 52px; padding: 0 18px; border-radius: 14px; background: var(--panel); text-decoration: none; color: #fff; }
 #failed a.main { background: var(--brand); color: #210d02; font-weight: 700; }
+/* Movies and episodes have a download button beside the name. */
+.line { display: flex; gap: 6px; }
+.line .item { flex: 1; min-width: 0; }
+.line button { flex: none; width: 56px; }
+.line svg { display: block; width: 24px; height: 24px; margin: auto; fill: currentColor; }
+dialog { width: min(480px, 92vw); max-height: 90vh; overflow-y: auto; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: #0b0e14; color: #fff; }
+dialog::backdrop { background: #000b; }
+dialog h2 { margin: 0 0 14px; font-size: 19px; overflow-wrap: anywhere; }
+dialog a, dialog button { display: grid; place-content: center; width: 100%; min-height: 52px; margin-top: 10px; padding: 8px 14px; border-radius: 14px; background: var(--panel); color: #fff; text-align: center; text-decoration: none; }
+dialog a.main { background: var(--brand); color: #210d02; font-weight: 700; }
+dialog .note { margin: 8px 4px 18px; font-size: 15px; }
 #panel { position: absolute; inset-block: 0; inset-inline-start: 0; z-index: 1; width: min(360px, 88%); overflow-y: auto; overscroll-behavior: contain; padding: calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom)); background: #0b0e14f2; }
 #panel h2 { margin: 4px 4px 10px; font-size: 18px; }
 #panel h3 { margin: 18px 4px 8px; font-size: 15px; color: var(--muted); }
@@ -89,6 +100,7 @@ button.on { background: var(--brand); color: #210d02; font-weight: 700; }
     <bdi id="title"></bdi>
     <button class="icon" id="star" aria-label="מועדף"></button>
     <button class="icon" id="channels">מועדפים</button>
+    <button class="icon" id="save">הורדה</button>
     <button class="icon" id="languages">כתוביות ושפה</button>
   </div>
   <div class="bar bottom">
@@ -102,6 +114,7 @@ button.on { background: var(--brand); color: #210d02; font-weight: 700; }
   </div>
   <div id="panel" hidden></div>
 </div>
+<dialog id="download"></dialog>
 <input id="file" type="file" accept=".srt,.vtt,text/plain" hidden>
 <script>
 'use strict'
@@ -171,7 +184,36 @@ function row(item) {
     a.classList.add('now')
     if (!usesVlc() && !goesOutside(item.kind)) { e.preventDefault(); watch(item) }
   }
-  return a
+  if (item.kind === 'live') return a
+  const get = el('button', { ariaLabel: 'הורדה: ' + item.name, onclick: () => download(item) })
+  get.innerHTML = '<svg viewBox="0 0 24 24"><path d="M11 4h2v8.2l3.1-3.1 1.4 1.4L12 16l-5.5-5.5 1.4-1.4 3.1 3.1zM5 18h14v2H5z"/></svg>'
+  return el('div', { className: 'line' }, a, get)
+}
+
+/**
+ * A page may not read the provider's files, so another app has to keep them. VLC takes a link and a name, but does not
+ * follow a provider that sends it on to another address; Safari does.
+ */
+function download(item) {
+  const box = $('download'), ext = item.ext || 'mp4', address = stream(item.kind, item.id, ext)
+  // VLC reads the name as a path, and undoes the percent signs twice.
+  const name = ((item.of ? item.of + ' ' : '') + item.name).replace(/[\/\\:%*?"<>|\s]+/g, ' ').trim().slice(0, 80).trim()
+  const text = data.subtitles?.[subtitleKey(item)]
+  const hint = textContent => el('p', { className: 'note', textContent })
+  const safari = el('a', { textContent: 'הורדה בספארי: לחיצה ארוכה כאן', href: address, rel: 'noreferrer noopener', onclick: e => e.preventDefault() })
+  const written = text && URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }))
+  box.replaceChildren(
+    el('h2', { textContent: 'הורדה: ' + (item.of ? item.of + ' · ' : '') + item.name }),
+    el('a', { className: 'main', textContent: 'הורדה ב-VLC', href: 'vlc-x-callback://x-callback-url/download?url=' + encodeURIComponent(address) + '&filename=' + encodeURIComponent(name + '.' + ext) }),
+    hint('צריך את VLC מה-App Store, בחינם. משאירים אותו פתוח על המסך עד שההורדה מסתיימת, ואז הסרט מחכה בו גם בלי אינטרנט.'),
+    safari,
+    hint('אם VLC לא הצליח: לחיצה ארוכה על הכפתור, ואז "הורדת הקובץ המקושר". הסרט נשמר באפליקציה "קבצים", בתיקייה "הורדות".'),
+    ...(text ? [el('a', { textContent: 'שמירת הכתוביות שנבחרו בטלפון', href: written, download: name + (/^\uFEFF?WEBVTT/.test(text) ? '.vtt' : '.srt') }),
+      hint('הקובץ נשמר ב"קבצים". כדי ש-VLC ימצא אותו, מעבירים אותו שם לתיקייה של VLC, ליד הסרט.')] : []),
+    hint('בזמן ההורדה הספק סופר את האייפד כצופה.'),
+    el('button', { textContent: 'סגירה', onclick: () => box.close() }))
+  box.onclose = () => { if (written) URL.revokeObjectURL(written) }
+  box.showModal()
 }
 
 // ---------- Player ----------
@@ -213,6 +255,7 @@ async function watch(item) {
   $('seek').hidden = item.kind === 'live'
   $('place').value = 0
   $('at').textContent = $('length').textContent = ''
+  $('save').hidden = item.kind === 'live'
   $('previous').hidden = $('next').hidden = queue().length < 2
   $('channels').textContent = item.kind === 'series' ? 'פרקים' : 'מועדפים'
   if (!$('panel').hidden) { if ($('panel').dataset.kind === 'channels') showChannels(); else $('panel').hidden = true }
@@ -413,6 +456,8 @@ $('next').onclick = () => step(1)
 $('previous').onclick = () => step(-1)
 $('channels').onclick = showChannels
 $('languages').onclick = showLanguages
+// Watching stops first: many subscriptions allow one viewer.
+$('save').onclick = () => { const item = current; if (item) { close(); download(item) } }
 $('star').onclick = () => {
   const all = stars()
   all[current.key] = !starred(current)
@@ -501,7 +546,7 @@ $('how').onclick = () => { remembered.set('how', usesVlc() ? 'browser' : 'vlc');
 $('how').hidden = true
 $('retry').onclick = () => { for (const kind of ['live', 'movie', 'series']) remembered.set('outside:' + kind, '0'); draw() }
 addEventListener('keydown', e => {
-  if (player.hidden || e.target.matches?.('input')) return
+  if (player.hidden || $('download').open || e.target.matches?.('input')) return
   const zaps = current && current.kind !== 'movie' && $('panel').hidden
   if (e.key === 'Escape' && !document.fullscreenElement) close()
   else if (e.key === ' ' && !e.target.closest?.('button, a')) { e.preventDefault(); toggle() }
