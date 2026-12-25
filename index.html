@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com http://127.0.0.1:8182; media-src *; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com http://127.0.0.1:8182; media-src * data: blob:; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Asor IPTV">
@@ -37,11 +37,33 @@ button.on { background: var(--brand); color: #210d02; font-weight: 700; }
 .note { color: var(--muted); margin: 14px 0; }
 .bad { color: #ff8a80; }
 #how { margin-inline-start: auto; }
-#player { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; background: #000; }
-#player[hidden] { display: none; }
-#player video { flex: 1; min-height: 0; width: 100%; }
-#player .row { margin: 0; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; align-items: center; }
-#title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon { flex: none; min-width: 48px; min-height: 48px; padding: 0 12px; background: #000a; }
+#close { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+#close svg { margin: 0; }
+.icon svg { display: block; width: 24px; height: 24px; margin: auto; fill: currentColor; }
+#player { position: fixed; inset: 0; z-index: 2; background: #000; overflow: hidden; user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
+#video { position: absolute; inset: 0; width: 100%; height: 100%; }
+#words { position: absolute; inset-inline: 6%; bottom: 5%; text-align: center; white-space: pre-line; font-weight: 600; line-height: 1.35; text-shadow: 0 0 4px #000, 0 2px 3px #000, 0 0 2px #000; pointer-events: none; transition: bottom .2s; }
+.bars #words { bottom: 130px; }
+.bar { position: absolute; inset-inline: 0; display: flex; align-items: center; gap: 8px; padding: 12px calc(14px + env(safe-area-inset-right)) 12px calc(14px + env(safe-area-inset-left)); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.bars .bar { opacity: 1; pointer-events: auto; }
+.bar.top { top: 0; padding-top: calc(12px + env(safe-area-inset-top)); background: linear-gradient(#000c, #0000); }
+.bar.bottom { bottom: 0; flex-wrap: wrap; justify-content: center; padding-bottom: calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(#0000, #000c); }
+#title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+#seek { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; direction: ltr; font-variant-numeric: tabular-nums; }
+#seek input { flex: 1; min-height: 32px; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+#state { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; font-size: 18px; text-shadow: 0 1px 4px #000; }
+#failed { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; padding: 90px 24px; text-align: center; background: #000; }
+#failed button, #failed a { display: grid; place-content: center; min-height: 52px; padding: 0 18px; border-radius: 14px; background: var(--panel); text-decoration: none; color: #fff; }
+#failed a.main { background: var(--brand); color: #210d02; font-weight: 700; }
+#panel { position: absolute; inset-block: 0; inset-inline-start: 0; z-index: 1; width: min(360px, 88%); overflow-y: auto; overscroll-behavior: contain; padding: calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom)); background: #0b0e14f2; }
+#panel h2 { margin: 4px 4px 10px; font-size: 18px; }
+#panel h3 { margin: 18px 4px 8px; font-size: 15px; color: var(--muted); }
+#panel button { width: 100%; min-height: 48px; margin-bottom: 8px; padding: 8px 14px; text-align: start; }
+#panel .pair { display: flex; gap: 8px; }
+#panel .pair button { text-align: center; }
+@media (max-width: 600px) { .bar.top { flex-wrap: wrap; } #title { flex: 1 0 60%; } }
 </style>
 </head>
 <body>
@@ -54,13 +76,33 @@ button.on { background: var(--brand); color: #210d02; font-weight: 700; }
   <div class="row" id="groups"></div>
   <p class="note" id="note" role="status">טוען…</p>
   <div id="list"></div>
-  <div class="row"><button id="how"></button></div>
+  <div class="row"><button id="retry" hidden>ניסיון לנגן בתוך הדף</button><button id="how"></button></div>
   <p class="note" id="help"></p>
 </div>
-<div id="player" hidden>
-  <div class="row"><button id="close">סגירה</button><bdi id="title"></bdi><button id="other">פתיחה ב-VLC</button></div>
-  <video id="video" controls playsinline autoplay></video>
+<div id="player" class="bars" hidden>
+  <video id="video" playsinline webkit-playsinline x-webkit-airplay="allow"></video>
+  <div id="words" dir="auto"></div>
+  <div id="state" role="status"></div>
+  <div id="failed" hidden></div>
+  <div class="bar top">
+    <button class="icon" id="close"><svg viewBox="0 0 24 24"><path d="M4 11h12.2l-5.6-5.6L12 4l8 8-8 8-1.4-1.4 5.6-5.6H4z"/></svg>חזרה</button>
+    <bdi id="title"></bdi>
+    <button class="icon" id="star" aria-label="מועדף"></button>
+    <button class="icon" id="channels">מועדפים</button>
+    <button class="icon" id="languages">כתוביות ושפה</button>
+  </div>
+  <div class="bar bottom">
+    <div id="seek" hidden><span id="at"></span><input id="place" type="range" min="0" max="1000" value="0" aria-label="מיקום"><span id="length"></span></div>
+    <button class="icon" id="previous" aria-label="הקודם"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6zM16 6v12h2V6z"/></svg></button>
+    <button class="icon" id="toggle" aria-label="עצירה או המשך"><svg viewBox="0 0 24 24"><path id="shape"/></svg></button>
+    <button class="icon" id="next" aria-label="הבא"><svg viewBox="0 0 24 24"><path d="M18 18l-8.5-6L18 6zM8 6v12H6V6z"/></svg></button>
+    <button class="icon" id="small">חלון קטן</button>
+    <button class="icon" id="air" hidden>שידור לטלוויזיה</button>
+    <button class="icon" id="wide">מסך מלא</button>
+  </div>
+  <div id="panel" hidden></div>
 </div>
+<input id="file" type="file" accept=".srt,.vtt,text/plain" hidden>
 <script>
 'use strict'
 const $ = id => document.getElementById(id)
@@ -105,57 +147,343 @@ const stream = (kind, id, ext) => data.server.replace(/\/*$/, '/') + [kind, data
 const vlc = url => 'vlc-x-callback://x-callback-url/stream?url=' + encodeURIComponent(url)
 const usesVlc = () => remembered.get('how') === 'vlc'
 
+/** Stars that were changed on this iPad; the phone's own list stays as it is. */
+const stars = () => { try { return JSON.parse(remembered.get('stars')) || {} } catch { return {} } }
+const starred = item => stars()[item.key] ?? item.star
+function favorites(kind) {
+  const section = data[kind], changed = stars(), by = new Map(section.items.map(i => [i[0], i]))
+  const added = Object.keys(changed).filter(k => changed[k] && k.startsWith(kind)).map(k => k.slice(kind.length))
+  return [...new Set([...section.favorites, ...added])].filter(id => changed[kind + id] ?? true).map(id => by.get(id)).filter(Boolean)
+}
+const itemOf = (section, i) => ({ key: section + i[0], name: i[1], kind: section === 'live' ? 'live' : 'movie', id: i[0], ext: i[3], star: data[section].favorites.includes(i[0]), section })
+const episodeOf = (s, e) => ({ key: 'series' + e[3], name: `עונה ${e[0]} · פרק ${e[1]} · ${e[2]}`, kind: 'series', id: e[3], ext: e[4], of: s.name })
+const subtitleKey = item => ({ movie: 'MOVIE:', series: 'EPISODE:' })[item.kind] + item.id
+
 /** Live channels come in two forms: the first is for a browser, the second for VLC. */
-function row(key, name, kind, id, ext, star) {
-  const forBrowser = stream(kind, id, ext || 'm3u8'), forVlc = vlc(stream(kind, id, ext || 'ts'))
-  const inside = !usesVlc() && forBrowser.startsWith('https:')
-  // A secure page may not show an insecure video, but it may link to it, and Safari plays the address by itself.
-  const a = el('a', { className: 'item' + (now === key ? ' now' : ''), href: usesVlc() ? forVlc : forBrowser }, el('bdi', { textContent: name }))
-  if (star) a.append(el('span', { className: 'star', textContent: '★', ariaLabel: 'מועדף' }))
+function row(item) {
+  const outside = stream(item.kind, item.id, item.ext || 'm3u8'), forVlc = vlc(stream(item.kind, item.id, item.ext || 'ts'))
+  const a = el('a', { className: 'item' + (now === item.key ? ' now' : ''), href: usesVlc() ? forVlc : outside }, el('bdi', { textContent: item.name }))
+  if (item.section && starred(item)) a.append(el('span', { className: 'star', textContent: '★', ariaLabel: 'מועדף' }))
   if (!usesVlc()) { a.target = '_blank'; a.rel = 'noreferrer noopener' }
   a.onclick = e => {
-    now = key
+    now = item.key
     document.querySelectorAll('.now').forEach(x => x.classList.remove('now'))
     a.classList.add('now')
-    if (inside) { e.preventDefault(); play(name, forBrowser, forVlc) }
+    if (!usesVlc() && !goesOutside(item.kind)) { e.preventDefault(); watch(item) }
   }
   return a
 }
 
-function play(name, url, other) {
-  $('title').textContent = name
-  $('player').hidden = false
-  $('other').onclick = () => { stop(); location.href = other }
-  const video = $('video')
-  video.onerror = () => { $('title').textContent = name + ' · לא מתנגן בדפדפן. אפשר לנסות ב-VLC' }
-  video.src = url
-  video.play().catch(() => { })
+// ---------- Player ----------
+
+const video = $('video'), player = $('player')
+const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z'
+let current = null, attempt = 0, hiding = 0, lines = []
+
+// Whether this page can show the provider's streams is found out once for each kind, by trying.
+const goesOutside = kind => remembered.get('outside:' + kind) === '1'
+const knownWay = kind => +remembered.get('way:' + kind) || 0
+
+/**
+ * Ways to show a stream inside this page, by number. Most providers have no secure connection, and a secure page
+ * may not load an insecure video directly. A small playlist made here leaves the loading to the system's own player.
+ */
+function ways(item) {
+  const address = ext => stream(item.kind, item.id, ext), own = item.ext || 'm3u8'
+  const list = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000\n' + address('m3u8') + '\n', type = 'application/vnd.apple.mpegurl'
+  const bare = text => text.replace(/\/*$/, '')
+  const direct = [3, () => address(own)], packed = [2, () => 'data:' + type + ';base64,' + btoa(list)]
+  const all = [
+    ...(data.secure ? [[1, () => address(own).replace(bare(data.server), bare(data.secure))]] : []),
+    ...(item.kind === 'live' ? [packed, direct] : [direct, packed]),
+    [4, () => URL.createObjectURL(new Blob([list], { type }))],
+  ]
+  const known = all.filter(w => w[0] === knownWay(item.kind))
+  return known.length ? known : all
 }
-function stop() { const v = $('video'); v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); $('player').hidden = true }
+
+async function watch(item) {
+  const mine = ++attempt
+  leave()
+  current = item
+  player.hidden = false
+  document.body.style.overflow = 'hidden'
+  $('title').textContent = (item.of ? item.of + ' · ' : '') + item.name
+  $('failed').hidden = true
+  $('seek').hidden = item.kind === 'live'
+  $('place').value = 0
+  $('at').textContent = $('length').textContent = ''
+  $('previous').hidden = $('next').hidden = queue().length < 2
+  $('channels').textContent = item.kind === 'series' ? 'פרקים' : 'מועדפים'
+  if (!$('panel').hidden) { if ($('panel').dataset.kind === 'channels') showChannels(); else $('panel').hidden = true }
+  drawStar()
+  lines = item.kind === 'live' ? [] : parse(data.subtitles?.[subtitleKey(item)] || '')
+  show()
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: item.name, artist: 'Asor IPTV' })
+  const tried = [], list = ways(item)
+  for (const [number, address] of list) {
+    $('state').textContent = tried.length ? `טוען… ניסיון ${tried.length + 1} מתוך ${list.length}` : 'טוען…'
+    const url = address()
+    const result = await start(url, list.length > 1 ? 8000 : 20000)
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+    if (mine !== attempt) return
+    if (result === 'ok') {
+      remembered.set('way:' + item.kind, number)
+      if (!video.paused) $('state').textContent = ''
+      const from = +(remembered.get('pos:' + item.key) || 0)
+      if (item.kind !== 'live' && from > 30 && from < video.duration - 60) video.currentTime = from
+      return
+    }
+    tried.push(number + ':' + result)
+  }
+  leave()
+  current = item
+  fail(item, tried)
+}
+
+/** Resolves to 'ok', or to a short reason that a person can read to whoever repairs this. */
+const start = (url, limit) => new Promise(done => {
+  const events = ['playing', 'loadeddata', 'error', 'emptied']
+  const end = result => { clearTimeout(timer); events.forEach(e => video.removeEventListener(e, heard)); done(result) }
+  // Emptied by hand means that something else was chosen meanwhile; a new address empties the previous one too.
+  const heard = e => { if (e.type !== 'emptied') end(e.type === 'error' ? video.error?.code || 'e' : 'ok'); else if (!video.hasAttribute('src')) end('x') }
+  const timer = setTimeout(() => end('t'), limit)
+  events.forEach(e => video.addEventListener(e, heard))
+  video.src = url
+  video.play().catch(e => { if (e.name === 'NotAllowedError') { $('state').textContent = 'ללחוץ על כפתור הניגון'; show() } })
+})
+
+function fail(item, tried) {
+  const outside = stream(item.kind, item.id, item.ext || 'm3u8'), before = knownWay(item.kind) > 0
+  $('state').textContent = ''
+  const link = el('a', { textContent: 'פתיחה בנגן של ספארי', href: outside, target: '_blank', rel: 'noreferrer noopener', className: 'main' })
+  // When nothing of this kind ever played inside the page, it is the provider and not this channel.
+  link.onclick = () => { if (!before) remembered.set('outside:' + item.kind, '1'); close() }
+  $('failed').replaceChildren(
+    el('p', { textContent: before ? 'זה לא מתנגן כרגע.' : 'לא הצלחתי לנגן בתוך הדף.' }), link,
+    el('a', { textContent: 'פתיחה ב-VLC', href: vlc(stream(item.kind, item.id, item.ext || 'ts')) }),
+    el('button', { textContent: 'ניסיון נוסף', onclick: () => { remembered.set('way:' + item.kind, 0); watch(item) } }),
+    el('small', { className: 'note', textContent: 'פרטים לתיקון: ' + tried.join(' ') }))
+  $('failed').hidden = false
+  show()
+}
+
+/** Closes the stream, so that the provider stops counting this iPad as a viewer. */
+function leave() {
+  savePlace()
+  current = null
+  video.pause()
+  if (video.hasAttribute('src')) { video.removeAttribute('src'); video.load() }
+  $('words').textContent = ''
+}
+function close() {
+  attempt++
+  leave()
+  $('panel').hidden = true
+  $('state').textContent = ''
+  if (document.fullscreenElement) document.exitFullscreen()
+  player.hidden = true
+  document.body.style.overflow = ''
+  draw(true)
+}
+
+/** Next and previous: among the favorites when this is one of them, otherwise in its category. */
+function queue() {
+  if (!current || current.kind === 'movie') return []
+  if (current.kind === 'series') {
+    const s = data.series.find(s => s.episodes.some(e => e[3] === current.id))
+    return s ? s.episodes.map(e => episodeOf(s, e)) : []
+  }
+  const chosen = favorites('live')
+  const own = data.live.items.find(i => i[0] === current.id)
+  return (chosen.includes(own) ? chosen : data.live.items.filter(i => i[2] === own?.[2])).map(i => itemOf('live', i))
+}
+function step(by) {
+  const list = queue()
+  if (list.length < 2) return
+  const item = list[(list.findIndex(i => i.key === current.key) + by + list.length) % list.length]
+  now = item.key
+  watch(item)
+}
+
+function show() {
+  player.classList.add('bars')
+  clearTimeout(hiding)
+  hiding = setTimeout(() => { if (!video.paused && $('panel').hidden && $('failed').hidden) player.classList.remove('bars') }, 4000)
+}
+function clock(s) {
+  s = Math.max(0, Math.floor(s || 0))
+  const two = n => String(n).padStart(2, '0')
+  return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + two(Math.floor(s / 60) % 60) + ':' + two(s % 60)
+}
+function savePlace() {
+  if (current && current.kind !== 'live' && video.duration > 0 && video.currentTime > 0) {
+    remembered.set('pos:' + current.key, video.currentTime > video.duration - 60 ? 0 : Math.floor(video.currentTime))
+  }
+}
+function drawStar() {
+  const star = $('star')
+  star.hidden = !current?.section
+  if (star.hidden) return
+  const on = starred(current)
+  star.textContent = on ? '★' : '☆'
+  star.style.color = on ? '#ffc94d' : ''
+  star.setAttribute('aria-pressed', on)
+}
+
+// ---------- Side panel ----------
+
+function panel(kind, title, ...inside) {
+  $('panel').dataset.kind = kind
+  $('panel').replaceChildren(el('h2', { textContent: title }), ...inside, pick('סגירה', false, () => { $('panel').hidden = true; show() }))
+  $('panel').hidden = false
+  show()
+}
+function showChannels() {
+  const episodes = current?.kind === 'series'
+  const list = episodes ? queue() : favorites('live').map(i => itemOf('live', i))
+  panel('channels', episodes ? 'פרקים' : 'ערוצים מועדפים',
+    ...list.map(i => pick(i.name, i.key === current?.key, () => { now = i.key; watch(i) })),
+    ...(list.length ? [] : [el('p', { className: 'note', textContent: 'עוד אין מועדפים. לוחצים על הכוכב בזמן הצפייה.' })]))
+  $('panel').querySelector('.on')?.scrollIntoView({ block: 'center' })
+}
+const LANGUAGES = { he: 'עברית', heb: 'עברית', iw: 'עברית', en: 'אנגלית', eng: 'אנגלית', ar: 'ערבית', ara: 'ערבית', ru: 'רוסית', rus: 'רוסית', fr: 'צרפתית', fra: 'צרפתית', es: 'ספרדית', spa: 'ספרדית' }
+const nameOf = (track, i) => LANGUAGES[(track.language || '').toLowerCase().split('-')[0]] || track.label || track.language || 'רצועה ' + (i + 1)
+const setting = (name, other) => { const v = remembered.get(name); return v === null || isNaN(+v) ? other : +v }
+function showLanguages() {
+  const texts = [...video.textTracks].filter(t => t.kind !== 'metadata'), sounds = [...(video.audioTracks || [])]
+  const choose = track => { lines = []; texts.forEach(t => { t.mode = t === track ? 'showing' : 'disabled' }); words(); showLanguages() }
+  const change = (name, value) => { remembered.set(name, value); words(); showLanguages() }
+  const film = current && current.kind !== 'live', sent = film && data.subtitles?.[subtitleKey(current)]
+  const delay = setting('delay', 0), size = setting('size', 1)
+  panel('languages', 'כתוביות ושפה',
+    pick('בלי כתוביות', !lines.length && texts.every(t => t.mode !== 'showing'), () => choose(null)),
+    ...texts.map((t, i) => pick(nameOf(t, i), !lines.length && t.mode === 'showing', () => choose(t))),
+    ...(sent ? [pick('הכתוביות שנבחרו בטלפון', lines.length > 0 && !lines.file, () => { choose(null); lines = parse(sent); showLanguages() })] : []),
+    pick('כתוביות מקובץ באייפד…', !!lines.file, () => $('file').click()),
+    ...(lines.length ? [
+      el('h3', { textContent: delay ? `תזמון: ${Math.abs(delay)} שניות ${delay > 0 ? 'מאוחר' : 'מוקדם'} יותר` : 'תזמון: רגיל' }),
+      el('div', { className: 'pair' }, pick('מוקדם יותר', false, () => change('delay', delay - 0.5)), pick('מאוחר יותר', false, () => change('delay', delay + 0.5))),
+      el('h3', { textContent: 'גודל' }),
+      el('div', { className: 'pair' }, ...['קטן', 'רגיל', 'גדול'].map((n, i) => pick(n, i === size, () => change('size', i)))),
+    ] : []),
+    ...(sounds.length > 1 ? [el('h3', { textContent: 'שפת הדיבור' }), ...sounds.map((t, i) => pick(nameOf(t, i), t.enabled, () => { sounds.forEach(x => { x.enabled = x === t }); showLanguages() }))] : []),
+    ...(film && !sent ? [el('p', { className: 'note', textContent: 'לכתוביות בעברית: בטלפון פותחים את אותו הסרט, בוחרים לו כתוביות, ואז יוצאים מהאפליקציה ונכנסים שוב. אחר כך מרעננים כאן את הדף.' })] : []))
+}
+
+/** Subtitles of a file, SRT or VTT, as [from, to, text] in seconds. */
+function parse(text) {
+  const time = /(?:(\d+):)?(\d+):(\d+)[,.](\d{1,3})\s*-->\s*(?:(\d+):)?(\d+):(\d+)[,.](\d{1,3})/
+  const at = (h, m, s, f) => (+h || 0) * 3600 + +m * 60 + +s + +f.padEnd(3, '0') / 1000
+  const found = []
+  for (const block of text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
+    const rows = block.split('\n'), i = rows.findIndex(r => time.test(r))
+    if (i < 0) continue
+    const t = time.exec(rows[i]), said = rows.slice(i + 1).join('\n').replace(/<[^>]*>|\{\\[^}]*\}/g, '').trim()
+    if (said) found.push([at(t[1], t[2], t[3], t[4]), at(t[5], t[6], t[7], t[8]), said])
+  }
+  return found
+}
+function words() {
+  const t = video.currentTime - setting('delay', 0)
+  const text = lines.filter(l => t >= l[0] && t < l[1]).map(l => l[2]).join('\n')
+  if ($('words').textContent !== text) $('words').textContent = text
+  $('words').style.fontSize = ['clamp(16px, 2.4vw, 30px)', 'clamp(20px, 3.2vw, 42px)', 'clamp(26px, 4.4vw, 58px)'][setting('size', 1)]
+}
+async function readFile(file) {
+  if (!file || file.size > 3e6) return
+  const raw = await file.arrayBuffer()
+  let text
+  // Old Hebrew files are not in Unicode.
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(raw) } catch { text = new TextDecoder('windows-1255').decode(raw) }
+  const read = parse(text)
+  if (read.length) {
+    for (const t of video.textTracks) t.mode = 'disabled'
+    lines = Object.assign(read, { file: true })
+  }
+  showLanguages()
+  if (!read.length) $('panel').append(el('p', { className: 'note bad', textContent: 'לא מצאתי כתוביות בקובץ הזה.' }))
+}
+$('file').onchange = e => { readFile(e.target.files[0]); e.target.value = '' }
+
+const toggle = () => { if (video.paused) video.play().catch(() => { }); else video.pause(); show() }
+$('close').onclick = close
+$('toggle').onclick = toggle
+$('next').onclick = () => step(1)
+$('previous').onclick = () => step(-1)
+$('channels').onclick = showChannels
+$('languages').onclick = showLanguages
+$('star').onclick = () => {
+  const all = stars()
+  all[current.key] = !starred(current)
+  if (all[current.key] === current.star) delete all[current.key]
+  remembered.set('stars', JSON.stringify(all))
+  drawStar()
+  show()
+  $('previous').hidden = $('next').hidden = queue().length < 2
+  if ($('panel').dataset.kind === 'channels' && !$('panel').hidden) showChannels()
+}
+$('small').hidden = !document.pictureInPictureEnabled
+$('small').onclick = () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else video.requestPictureInPicture().catch(() => { }) }
+$('air').onclick = () => video.webkitShowPlaybackTargetPicker()
+if (window.WebKitPlaybackTargetAvailabilityEvent) video.addEventListener('webkitplaybacktargetavailabilitychanged', e => { $('air').hidden = e.availability !== 'available' })
+$('wide').hidden = !player.requestFullscreen || navigator.standalone === true
+$('wide').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else player.requestFullscreen().catch(() => { }) }
+video.onplay = video.onpause = () => { $('shape').setAttribute('d', video.paused ? PLAY : PAUSE); show(); if (video.paused) savePlace() }
+$('shape').setAttribute('d', PLAY)
+video.onwaiting = () => { if (current && $('failed').hidden) $('state').textContent = 'טוען…' }
+video.onplaying = () => { $('state').textContent = '' }
+video.onended = () => {
+  if (!current || current.kind === 'live') return
+  savePlace()
+  const list = queue(), next = list[list.findIndex(i => i.key === current.key) + 1]
+  if (next) { now = next.key; watch(next) } else close()
+}
+let saved = 0
+video.ontimeupdate = () => {
+  words()
+  if (!current || current.kind === 'live' || !(video.duration > 0)) return
+  if (!$('place').matches(':active')) $('place').value = video.currentTime / video.duration * 1000
+  $('at').textContent = clock(video.currentTime)
+  $('length').textContent = clock(video.duration)
+  if (Math.abs(video.currentTime - saved) > 10) { saved = video.currentTime; savePlace() }
+}
+$('place').oninput = () => { if (video.duration > 0) video.currentTime = $('place').value / 1000 * video.duration; show() }
+addEventListener('pagehide', savePlace)
+player.onclick = e => {
+  if (e.target.closest('button, a, input, #panel, #failed')) return
+  if (!$('panel').hidden) { $('panel').hidden = true; return show() }
+  if (player.classList.contains('bars') && !video.paused) player.classList.remove('bars'); else show()
+}
+player.onpointermove = e => { if (e.pointerType === 'mouse') show() }
+if ('mediaSession' in navigator) for (const [name, by] of [['nexttrack', 1], ['previoustrack', -1]]) try { navigator.mediaSession.setActionHandler(name, () => step(by)) } catch { }
 
 function rows() {
   const words = $('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const fits = name => words.every(w => name.toLowerCase().includes(w))
   if (tab === 'series') {
-    if (series) return series.episodes.filter(e => fits(e[2])).map(e => () => row('series' + e[3], `עונה ${e[0]} · פרק ${e[1]} · ${e[2]}`, 'series', e[3], e[4]))
+    if (series) return series.episodes.filter(e => fits(e[2])).map(e => () => row(episodeOf(series, e)))
     return data.series.filter(s => fits(s.name)).map(s => () => el('button', { className: 'item', onclick: () => { series = s; $('search').value = ''; draw() } }, el('bdi', { textContent: s.name })))
   }
-  const section = data[tab], stars = new Set(section.favorites)
+  const section = data[tab]
   let items = section.items
   if (words.length) items = items.filter(i => fits(i[1]))
-  else if (group === '*') { const by = new Map(items.map(i => [i[0], i])); items = section.favorites.map(id => by.get(id)).filter(Boolean) }
+  else if (group === '*') items = favorites(tab)
   else if (group) items = items.filter(i => i[2] === group)
-  return items.map(i => () => row(tab + i[0], i[1], tab === 'live' ? 'live' : 'movie', i[0], i[3], stars.has(i[0])))
+  return items.map(i => () => row(itemOf(tab, i)))
 }
 
 const pick = (text, on, onclick) => { const b = el('button', { textContent: text, className: on ? 'on' : '', onclick }); b.setAttribute('aria-pressed', on); return b }
 
-function draw() {
-  shown = PAGE
-  $('tabs').replaceChildren(...Object.keys(TABS).filter(t => t === 'live' || (data[t].items || data[t]).length).map(t => pick(TABS[t], t === tab, () => { tab = t; series = null; start(); draw() })))
+/** [keep] returns to the same place in a long list. */
+function draw(keep) {
+  if (!keep) shown = PAGE
+  if (group === '*' && !favorites(tab).length) group = ''
+  $('tabs').replaceChildren(...Object.keys(TABS).filter(t => t === 'live' || (data[t].items || data[t]).length).map(t => pick(TABS[t], t === tab, () => { tab = t; series = null; reset(); draw() })))
   const section = data[tab]
   $('groups').replaceChildren(...(tab === 'series' ? (series ? [pick('חזרה לסדרות', false, () => { series = null; draw() })] : [])
-    : [...(section.favorites.length ? [['*', 'מועדפים']] : []), ['', 'הכול'], ...section.categories].map(([id, name]) => pick(name, id === group, () => { group = id; $('search').value = ''; draw() }))))
+    : [...(favorites(tab).length ? [['*', 'מועדפים']] : []), ['', 'הכול'], ...section.categories].map(([id, name]) => pick(name, id === group, () => { group = id; $('search').value = ''; draw() }))))
+  $('retry').hidden = usesVlc() || !['live', 'movie', 'series'].some(goesOutside)
   $('how').textContent = usesVlc() ? 'הניגון ב-VLC · מעבר לדפדפן' : 'הניגון בדפדפן · מעבר ל-VLC'
   $('help').textContent = usesVlc() ? 'צריך להתקין את VLC מה-App Store, בחינם.' : 'אם ערוץ לא מתנגן או נשאר שחור, אפשר לעבור ל-VLC.'
   fill()
@@ -166,18 +494,25 @@ function fill() {
   if (all.length > shown) $('list').append(el('button', { className: 'item', textContent: `עוד ${all.length - shown}…`, onclick: () => { shown += PAGE * 3; fill() } }))
   say(all.length ? (series ? series.name : '') : 'לא נמצא כלום')
 }
-const start = () => { group = tab !== 'series' && data[tab].favorites.length ? '*' : '' }
+const reset = () => { group = tab !== 'series' && favorites(tab).length ? '*' : '' }
 
 $('search').oninput = () => { if (data) { shown = PAGE; fill() } }
 $('how').onclick = () => { remembered.set('how', usesVlc() ? 'browser' : 'vlc'); draw() }
 $('how').hidden = true
-$('close').onclick = stop
-addEventListener('keydown', e => { if (e.key === 'Escape') stop() })
+$('retry').onclick = () => { for (const kind of ['live', 'movie', 'series']) remembered.set('outside:' + kind, '0'); draw() }
+addEventListener('keydown', e => {
+  if (player.hidden || e.target.matches?.('input')) return
+  const zaps = current && current.kind !== 'movie' && $('panel').hidden
+  if (e.key === 'Escape' && !document.fullscreenElement) close()
+  else if (e.key === ' ' && !e.target.closest?.('button, a')) { e.preventDefault(); toggle() }
+  else if (e.key === 'ArrowDown' && zaps) { e.preventDefault(); step(1) }
+  else if (e.key === 'ArrowUp' && zaps) { e.preventDefault(); step(-1) }
+})
 addEventListener('hashchange', open)
 
 async function open() {
   say('טוען…')
-  try { data = await read(); start(); $('how').hidden = false; draw() }
+  try { data = await read(); reset(); $('how').hidden = false; draw() }
   catch (e) { say(typeof e === 'string' ? e : 'משהו השתבש. נסו לרענן את הדף.', true) }
 }
 open()
