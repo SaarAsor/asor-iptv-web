@@ -79,7 +79,7 @@ const bytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g,
 
 async function read() {
   const code = CODE.exec(location.hash) || CODE.exec(remembered.get('code') || '')
-  if (!code) throw 'כדי להתחבר: באפליקציה בטלפון נכנסים לחשבון ← "צפייה באייפד", וסורקים את הקוד עם המצלמה של האייפד.'
+  if (!code) throw 'כדי להתחבר: באפליקציה בטלפון נכנסים לחשבון ← מכשירים ← "צפייה באייפד", וסורקים את הקוד עם המצלמה של האייפד.'
   let reply
   try {
     reply = await fetch(API + 'web/' + code[1] + '.bin', {
