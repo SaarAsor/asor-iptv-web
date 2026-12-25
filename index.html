@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com http://127.0.0.1:8182; media-src *; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Asor IPTV">
+<meta name="theme-color" content="#0b0e14">
+<title>Asor IPTV</title>
+<style>
+:root { color-scheme: dark; --panel: #171c26; --line: #2c3442; --muted: #a3abba; --accent: #ff8a3d; --brand: linear-gradient(135deg, #ffb03a, #ff6a4a); }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: linear-gradient(#2a1a1b, #0b0e14 340px) no-repeat #0b0e14; color: #fff; font: 17px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); }
+button, a.item, input { font: inherit; color: inherit; border: 0; border-radius: 14px; background: var(--panel); }
+button, a.item { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 22px; font-weight: 900; direction: ltr; }
+h1 span { font-weight: 300; color: var(--accent); }
+input { flex: 1 1 220px; min-width: 0; min-height: 48px; padding: 0 16px; border: 1px solid var(--line); }
+.row { display: flex; gap: 8px; margin-top: 12px; }
+.row button { min-height: 48px; padding: 0 18px; white-space: nowrap; }
+#tabs button { flex: 1; font-weight: 700; }
+#groups { overflow-x: auto; scrollbar-width: none; }
+#groups::-webkit-scrollbar { display: none; }
+button.on { background: var(--brand); color: #210d02; font-weight: 700; }
+#list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 14px; }
+.item { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 10px 16px; text-align: start; text-decoration: none; }
+.item bdi { overflow-wrap: anywhere; }
+.item.now { box-shadow: inset 0 0 0 2px var(--accent); }
+.star { color: #ffc94d; }
+.note { color: var(--muted); margin: 14px 0; }
+.bad { color: #ff8a80; }
+#how { margin-inline-start: auto; }
+#player { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; background: #000; }
+#player[hidden] { display: none; }
+#player video { flex: 1; min-height: 0; width: 100%; }
+#player .row { margin: 0; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; align-items: center; }
+#title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Asor <span>IPTV</span></h1>
+    <input id="search" type="search" placeholder="חיפוש" aria-label="חיפוש" autocomplete="off">
+  </header>
+  <div class="row" id="tabs"></div>
+  <div class="row" id="groups"></div>
+  <p class="note" id="note" role="status">טוען…</p>
+  <div id="list"></div>
+  <div class="row"><button id="how"></button></div>
+  <p class="note" id="help"></p>
+</div>
+<div id="player" hidden>
+  <div class="row"><button id="close">סגירה</button><bdi id="title"></bdi><button id="other">פתיחה ב-VLC</button></div>
+  <video id="video" controls playsinline autoplay></video>
+</div>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const local = ['localhost', '127.0.0.1'].includes(location.hostname)
+const API = local ? 'http://127.0.0.1:8182/repo/contents/' : 'https://api.github.com/repos/SaarAsor/asor-iptv/contents/'
+const PAGE = 120
+const TABS = { live: 'ערוצים', movies: 'סרטים', series: 'סדרות' }
+// The address keeps the code: an icon on the home screen has a storage of its own, and would open without it.
+const CODE = /^#?([\w-]+)\.([\w-]{43})\.(\w+)$/
+let data, tab = 'live', group = '*', series = null, shown = PAGE, now = null
+
+const remembered = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch { } } }
+const el = (tag, props, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e }
+const say = (text, bad) => { $('note').textContent = text; $('note').className = bad ? 'note bad' : 'note'; $('note').hidden = !text }
+const bytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
+
+async function read() {
+  const code = CODE.exec(location.hash) || CODE.exec(remembered.get('code') || '')
+  if (!code) throw 'כדי להתחבר: באפליקציה בטלפון נכנסים לחשבון ← "צפייה באייפד", וסורקים את הקוד עם המצלמה של האייפד.'
+  let reply
+  try {
+    reply = await fetch(API + 'web/' + code[1] + '.bin', {
+      cache: 'no-store', headers: { Authorization: 'Bearer ' + code[3], Accept: 'application/vnd.github.raw+json' },
+    })
+  } catch { throw 'אין חיבור לאינטרנט. בדקו את ה-Wi-Fi ונסו שוב.' }
+  if (reply.status === 401) throw 'הקוד כבר לא בתוקף. צריך לסרוק שוב מהטלפון.'
+  if (!reply.ok) throw 'לא הצלחתי לקבל את הרשימות (קוד ' + reply.status + ').'
+  const sealed = new Uint8Array(await reply.arrayBuffer())
+  if (sealed.length < 29) throw 'הקוד הוחלף. צריך לסרוק שוב מהטלפון.'
+  try {
+    const key = await crypto.subtle.importKey('raw', bytes(code[2]), 'AES-GCM', false, ['decrypt'])
+    const packed = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.subarray(0, 12), additionalData: new TextEncoder().encode(code[1]) }, key, sealed.subarray(12))
+    const result = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
+    remembered.set('code', code[0])
+    return result
+  } catch (e) {
+    throw typeof DecompressionStream === 'undefined' ? 'צריך לעדכן את האייפד: הדף עובד מגרסה 16.4.' : 'הקוד לא מתאים לרשימות. צריך לסרוק שוב מהטלפון.'
+  }
+}
+
+const stream = (kind, id, ext) => data.server.replace(/\/*$/, '/') + [kind, data.username, data.password, id + '.' + ext].map(encodeURIComponent).join('/')
+const vlc = url => 'vlc-x-callback://x-callback-url/stream?url=' + encodeURIComponent(url)
+const usesVlc = () => remembered.get('how') === 'vlc'
+
+/** Live channels come in two forms: the first is for a browser, the second for VLC. */
+function row(key, name, kind, id, ext, star) {
+  const forBrowser = stream(kind, id, ext || 'm3u8'), forVlc = vlc(stream(kind, id, ext || 'ts'))
+  const inside = !usesVlc() && forBrowser.startsWith('https:')
+  // A secure page may not show an insecure video, but it may link to it, and Safari plays the address by itself.
+  const a = el('a', { className: 'item' + (now === key ? ' now' : ''), href: usesVlc() ? forVlc : forBrowser }, el('bdi', { textContent: name }))
+  if (star) a.append(el('span', { className: 'star', textContent: '★', ariaLabel: 'מועדף' }))
+  if (!usesVlc()) { a.target = '_blank'; a.rel = 'noreferrer noopener' }
+  a.onclick = e => {
+    now = key
+    document.querySelectorAll('.now').forEach(x => x.classList.remove('now'))
+    a.classList.add('now')
+    if (inside) { e.preventDefault(); play(name, forBrowser, forVlc) }
+  }
+  return a
+}
+
+function play(name, url, other) {
+  $('title').textContent = name
+  $('player').hidden = false
+  $('other').onclick = () => { stop(); location.href = other }
+  const video = $('video')
+  video.onerror = () => { $('title').textContent = name + ' · לא מתנגן בדפדפן. אפשר לנסות ב-VLC' }
+  video.src = url
+  video.play().catch(() => { })
+}
+function stop() { const v = $('video'); v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); $('player').hidden = true }
+
+function rows() {
+  const words = $('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const fits = name => words.every(w => name.toLowerCase().includes(w))
+  if (tab === 'series') {
+    if (series) return series.episodes.filter(e => fits(e[2])).map(e => () => row('series' + e[3], `עונה ${e[0]} · פרק ${e[1]} · ${e[2]}`, 'series', e[3], e[4]))
+    return data.series.filter(s => fits(s.name)).map(s => () => el('button', { className: 'item', onclick: () => { series = s; $('search').value = ''; draw() } }, el('bdi', { textContent: s.name })))
+  }
+  const section = data[tab], stars = new Set(section.favorites)
+  let items = section.items
+  if (words.length) items = items.filter(i => fits(i[1]))
+  else if (group === '*') { const by = new Map(items.map(i => [i[0], i])); items = section.favorites.map(id => by.get(id)).filter(Boolean) }
+  else if (group) items = items.filter(i => i[2] === group)
+  return items.map(i => () => row(tab + i[0], i[1], tab === 'live' ? 'live' : 'movie', i[0], i[3], stars.has(i[0])))
+}
+
+const pick = (text, on, onclick) => { const b = el('button', { textContent: text, className: on ? 'on' : '', onclick }); b.setAttribute('aria-pressed', on); return b }
+
+function draw() {
+  shown = PAGE
+  $('tabs').replaceChildren(...Object.keys(TABS).filter(t => t === 'live' || (data[t].items || data[t]).length).map(t => pick(TABS[t], t === tab, () => { tab = t; series = null; start(); draw() })))
+  const section = data[tab]
+  $('groups').replaceChildren(...(tab === 'series' ? (series ? [pick('חזרה לסדרות', false, () => { series = null; draw() })] : [])
+    : [...(section.favorites.length ? [['*', 'מועדפים']] : []), ['', 'הכול'], ...section.categories].map(([id, name]) => pick(name, id === group, () => { group = id; $('search').value = ''; draw() }))))
+  $('how').textContent = usesVlc() ? 'הניגון ב-VLC · מעבר לדפדפן' : 'הניגון בדפדפן · מעבר ל-VLC'
+  $('help').textContent = usesVlc() ? 'צריך להתקין את VLC מה-App Store, בחינם.' : 'אם ערוץ לא מתנגן או נשאר שחור, אפשר לעבור ל-VLC.'
+  fill()
+}
+function fill() {
+  const all = rows()
+  $('list').replaceChildren(...all.slice(0, shown).map(make => make()))
+  if (all.length > shown) $('list').append(el('button', { className: 'item', textContent: `עוד ${all.length - shown}…`, onclick: () => { shown += PAGE * 3; fill() } }))
+  say(all.length ? (series ? series.name : '') : 'לא נמצא כלום')
+}
+const start = () => { group = tab !== 'series' && data[tab].favorites.length ? '*' : '' }
+
+$('search').oninput = () => { if (data) { shown = PAGE; fill() } }
+$('how').onclick = () => { remembered.set('how', usesVlc() ? 'browser' : 'vlc'); draw() }
+$('how').hidden = true
+$('close').onclick = stop
+addEventListener('keydown', e => { if (e.key === 'Escape') stop() })
+addEventListener('hashchange', open)
+
+async function open() {
+  say('טוען…')
+  try { data = await read(); start(); $('how').hidden = false; draw() }
+  catch (e) { say(typeof e === 'string' ? e : 'משהו השתבש. נסו לרענן את הדף.', true) }
+}
+open()
+</script>
+</body>
+</html>
